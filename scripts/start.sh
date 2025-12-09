@@ -5,6 +5,7 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+NGINX_DIR="$PROJECT_DIR/nginx"
 
 echo "🚀 启动 DevDock..."
 
@@ -18,6 +19,15 @@ fi
 if ! command -v npm &> /dev/null; then
     echo "❌ 错误: 未找到 npm"
     exit 1
+fi
+
+# 检查 nginx 环境
+NGINX_AVAILABLE=false
+if command -v nginx &> /dev/null; then
+    NGINX_AVAILABLE=true
+    echo "✓ 检测到 nginx"
+else
+    echo "⚠️  未检测到 nginx，将跳过 nginx 启动（可通过端口 3000 直接访问前端）"
 fi
 
 # 创建必要的目录
@@ -69,17 +79,41 @@ if [ "$1" != "--build" ]; then
     echo "   前端 PID: $FRONTEND_PID"
 fi
 
+# 等待前端启动
+sleep 2
+
+# 启动 Nginx（如果可用）
+if [ "$NGINX_AVAILABLE" = true ]; then
+    echo "🌐 启动 Nginx..."
+    cd "$NGINX_DIR"
+    
+    # 测试配置
+    if nginx -t -c "$NGINX_DIR/nginx.conf" -p "$NGINX_DIR" 2>/dev/null; then
+        # 启动 nginx
+        nginx -c "$NGINX_DIR/nginx.conf" -p "$NGINX_DIR" 2>/dev/null && \
+            echo "   Nginx 已启动 (统一入口 :8080)" || \
+            echo "⚠️  Nginx 启动失败，请检查端口 8080 是否被占用"
+    else
+        echo "⚠️  Nginx 配置验证失败，跳过启动"
+    fi
+fi
+
 echo ""
 echo "✅ DevDock 启动成功!"
 echo ""
 echo "📍 访问地址:"
-echo "   管理界面: http://localhost:3000 (开发模式)"
-echo "   统一入口: http://localhost:8080 (需启动 Nginx)"
+if [ "$NGINX_AVAILABLE" = true ]; then
+    echo "   统一入口: http://localhost:8080 (通过 Nginx)"
+fi
+echo "   管理界面: http://localhost:3000 (直连前端)"
 echo "   API 文档: http://localhost:8081/docs"
 echo ""
 echo "📝 日志文件:"
 echo "   后端: $PROJECT_DIR/logs/backend.log"
 echo "   前端: $PROJECT_DIR/logs/frontend.log"
+if [ "$NGINX_AVAILABLE" = true ]; then
+    echo "   Nginx: $PROJECT_DIR/logs/nginx_error.log"
+fi
 echo ""
 echo "💡 使用 ./scripts/stop.sh 停止服务"
 

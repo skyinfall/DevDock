@@ -6,7 +6,7 @@
 - 生成服务访问 URL
 """
 from pathlib import Path
-from typing import List
+from typing import List, Tuple
 from loguru import logger
 
 from ..core.config import settings
@@ -17,21 +17,23 @@ class ProxyGenerator:
     """代理配置生成器"""
     
     def __init__(self):
-        self._template_path = settings.BASE_DIR / "nginx" / "devdock.conf.template"
         self._output_path = settings.BASE_DIR / "nginx" / "devdock.conf"
     
-    def generate_config(self, services: List[Service]) -> str:
-        """生成 Nginx 配置"""
+    def generate_config(self, services: List[Service], auto_reload: bool = False) -> Tuple[str, bool, str]:
+        """
+        生成 Nginx 配置
+        
+        Args:
+            services: 服务列表
+            auto_reload: 是否自动重载 nginx
+            
+        Returns:
+            (配置内容, reload是否成功, 消息)
+        """
         config = settings.load_config()
         
-        # 读取模板
-        template = self._get_template()
-        
-        # 生成服务配置
-        services_config = self._generate_services_config(services)
-        
-        # 替换占位符
-        output = template.replace("# {{SERVICES_CONFIG}}", services_config)
+        # 生成完整配置
+        output = self._generate_full_config(services, config.server.port)
         
         # 写入文件
         self._output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -39,39 +41,92 @@ class ProxyGenerator:
             f.write(output)
         
         logger.info(f"已生成 Nginx 配置: {self._output_path}")
-        return output
-    
-    def _get_template(self) -> str:
-        """获取配置模板"""
-        if self._template_path.exists():
-            with open(self._template_path, 'r', encoding='utf-8') as f:
-                return f.read()
         
-        # 默认模板
-        return """
-server {
-    listen 80;
-    server_name _;
+        # 如果需要自动 reload
+        reload_success = True
+        reload_msg = "配置已生成"
+        
+        if auto_reload:
+            from .nginx_manager import nginx_manager
+            reload_success, reload_msg = nginx_manager.reload()
+            if reload_success:
+                logger.info("Nginx 配置已自动重载")
+            else:
+                logger.warning(f"Nginx reload 失败: {reload_msg}")
+        
+        return output, reload_success, reload_msg
     
+    def _generate_full_config(self, services: List[Service], port: int) -> str:
+        """生成完整的 devdock.conf 配置"""
+        services_config = self._generate_services_config(services)
+        
+        return f"""# DevDock 服务配置文件
+# 此文件由 DevDock 自动生成，请勿手动修改
+# 生成时间: {self._get_timestamp()}
+
+upstream devdock_api {{
+    server 127.0.0.1:8081;
+}}
+
+upstream devdock_frontend {{
+    server 127.0.0.1:3000;
+}}
+
+server {{
+    listen {port};
+    server_name _;
+
     # DevDock 管理界面
-    location / {
-        proxy_pass http://127.0.0.1:8080;
+    location / {{
+        proxy_pass http://devdock_frontend;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
-    }
-    
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        
+        # WebSocket 支持 (Vite HMR)
+        proxy_read_timeout 86400;
+    }}
+
     # DevDock API
-    location /api/ {
-        proxy_pass http://127.0.0.1:8081/api/;
+    location /api/ {{
+        proxy_pass http://devdock_api/api/;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-    }
-    
-    # {{SERVICES_CONFIG}}
-}
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }}
+
+    # ===== 子服务配置 =====
+{services_config}
+}}
 """
+    
+    def _get_timestamp(self) -> str:
+        """获取当前时间戳"""
+        from datetime import datetime
+        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    
+    def _generate_services_config(self, services: List[Service]) -> str:
+        """生成服务的 Nginx 配置"""
+        configs = []
+        
+        for service in services:
+            if not service.enabled:
+                continue
+            
+            service_config = self._generate_service_config(service)
+            if service_config:
+                configs.append(service_config)
+        
+        if not configs:
+            return "    # 暂无子服务配置"
+        
+        return "\n".join(configs)
     
     def _generate_services_config(self, services: List[Service]) -> str:
         """生成服务的 Nginx 配置"""

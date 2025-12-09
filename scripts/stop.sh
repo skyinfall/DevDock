@@ -3,8 +3,19 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+NGINX_DIR="$PROJECT_DIR/nginx"
 
 echo "🛑 停止 DevDock..."
+
+# 停止 Nginx
+if [ -f "$PROJECT_DIR/data/nginx.pid" ]; then
+    NGINX_PID=$(cat "$PROJECT_DIR/data/nginx.pid")
+    if kill -0 "$NGINX_PID" 2>/dev/null; then
+        echo "   停止 Nginx (PID: $NGINX_PID)..."
+        nginx -s stop -c "$NGINX_DIR/nginx.conf" -p "$NGINX_DIR" 2>/dev/null || kill "$NGINX_PID" 2>/dev/null || true
+    fi
+    rm -f "$PROJECT_DIR/data/nginx.pid"
+fi
 
 # 停止后端
 if [ -f "$PROJECT_DIR/data/backend.pid" ]; then
@@ -13,7 +24,7 @@ if [ -f "$PROJECT_DIR/data/backend.pid" ]; then
         echo "   停止后端 (PID: $BACKEND_PID)..."
         kill "$BACKEND_PID" 2>/dev/null || true
     fi
-    rm "$PROJECT_DIR/data/backend.pid"
+    rm -f "$PROJECT_DIR/data/backend.pid"
 fi
 
 # 停止前端
@@ -23,12 +34,12 @@ if [ -f "$PROJECT_DIR/data/frontend.pid" ]; then
         echo "   停止前端 (PID: $FRONTEND_PID)..."
         kill "$FRONTEND_PID" 2>/dev/null || true
     fi
-    rm "$PROJECT_DIR/data/frontend.pid"
+    rm -f "$PROJECT_DIR/data/frontend.pid"
 fi
 
 # 清理可能残留的进程
 pkill -f "uvicorn.*main:app" 2>/dev/null || true
-pkill -f "vite.*8080" 2>/dev/null || true
+pkill -f "vite.*3000" 2>/dev/null || true
 
 echo "✅ DevDock 已停止"
 

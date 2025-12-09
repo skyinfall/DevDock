@@ -137,25 +137,96 @@ async def get_stats():
     }
 
 
-# ==================== Nginx 配置 API ====================
+# ==================== Nginx 管理 API ====================
+
+@router.get("/nginx/status")
+async def get_nginx_status():
+    """获取 Nginx 状态"""
+    from ..services.nginx_manager import nginx_manager
+    return nginx_manager.get_status()
+
 
 @router.get("/nginx/config")
 async def get_nginx_config():
-    """获取生成的 Nginx 配置"""
-    services = [service_manager._services[name] for name in service_manager._services]
-    config = proxy_generator.generate_config(services)
-    return {"config": config}
+    """获取当前 Nginx 配置内容"""
+    from ..core.config import settings
+    config_path = settings.BASE_DIR / "nginx" / "devdock.conf"
+    
+    if not config_path.exists():
+        return {"config": "", "message": "配置文件尚未生成"}
+    
+    return {
+        "config": config_path.read_text(encoding='utf-8'),
+        "path": str(config_path)
+    }
+
+
+@router.post("/nginx/generate")
+async def generate_nginx_config(auto_reload: bool = True):
+    """
+    重新生成 Nginx 配置
+    
+    Args:
+        auto_reload: 是否自动 reload nginx（默认 True）
+    """
+    services = list(service_manager._services.values())
+    config, reload_success, reload_msg = proxy_generator.generate_config(
+        services, 
+        auto_reload=auto_reload
+    )
+    
+    return {
+        "success": True,
+        "reload_success": reload_success,
+        "reload_message": reload_msg,
+        "services_count": len(services),
+    }
+
+
+@router.post("/nginx/start")
+async def start_nginx():
+    """启动 Nginx"""
+    from ..services.nginx_manager import nginx_manager
+    success, message = nginx_manager.start()
+    
+    if not success:
+        raise HTTPException(status_code=500, detail=message)
+    
+    return {"success": True, "message": message}
+
+
+@router.post("/nginx/stop")
+async def stop_nginx():
+    """停止 Nginx"""
+    from ..services.nginx_manager import nginx_manager
+    success, message = nginx_manager.stop()
+    
+    if not success:
+        raise HTTPException(status_code=500, detail=message)
+    
+    return {"success": True, "message": message}
 
 
 @router.post("/nginx/reload")
 async def reload_nginx():
-    """提示用户重载 Nginx 配置"""
+    """重载 Nginx 配置"""
+    from ..services.nginx_manager import nginx_manager
+    success, message = nginx_manager.reload()
+    
     return {
-        "message": "Nginx 配置已更新，请手动执行以下命令重载配置",
-        "commands": [
-            "sudo cp ./nginx/devdock.conf /etc/nginx/conf.d/",
-            "sudo nginx -t",
-            "sudo nginx -s reload"
-        ]
+        "success": success,
+        "message": message,
+    }
+
+
+@router.post("/nginx/test")
+async def test_nginx_config():
+    """测试 Nginx 配置是否有效"""
+    from ..services.nginx_manager import nginx_manager
+    valid, message = nginx_manager.test_config()
+    
+    return {
+        "valid": valid,
+        "message": message,
     }
 

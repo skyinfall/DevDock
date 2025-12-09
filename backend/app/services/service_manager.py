@@ -187,11 +187,20 @@ class ServiceManager:
         self._services[data.name] = service
         self._save_services()
         
-        # 生成代理配置
-        proxy_generator.generate_config(list(self._services.values()))
+        # 生成代理配置并尝试 reload nginx
+        _, reload_success, reload_msg = proxy_generator.generate_config(
+            list(self._services.values()), 
+            auto_reload=True
+        )
         
         logger.info(f"创建服务: {data.name}")
-        return ServiceResponse.from_service(service)
+        
+        response = ServiceResponse.from_service(service)
+        # 将 nginx reload 结果附加到响应中（通过日志记录）
+        if not reload_success:
+            logger.warning(f"服务已创建，但 Nginx reload 失败: {reload_msg}")
+        
+        return response
     
     def update_service(self, name: str, data: ServiceUpdate) -> ServiceResponse:
         """更新服务配置"""
@@ -236,8 +245,14 @@ class ServiceManager:
         del self._services[name]
         self._save_services()
         
-        # 重新生成代理配置
-        proxy_generator.generate_config(list(self._services.values()))
+        # 重新生成代理配置并尝试 reload nginx
+        _, reload_success, reload_msg = proxy_generator.generate_config(
+            list(self._services.values()),
+            auto_reload=True
+        )
+        
+        if not reload_success:
+            logger.warning(f"服务已删除，但 Nginx reload 失败: {reload_msg}")
         
         logger.info(f"删除服务: {name}")
         return True

@@ -21,7 +21,7 @@ DevDock 是一个专为开发环境设计的服务管理平台，帮助你在单
 
 - Python 3.10+
 - Node.js 18+
-- Nginx（或 Caddy）
+- Nginx（可选，用于统一入口代理）
 
 ### 安装
 
@@ -128,6 +128,35 @@ API 文档：    http://server:8081/docs
 服务 A：      http://server:8080/svc-a/
 服务 A API：  http://server:8080/svc-a/api/
 服务 B：      http://server:8080/svc-b/
+```
+
+## Nginx 配置说明
+
+DevDock 使用项目内的 Nginx 配置，**无需 root 权限**，以当前用户身份运行。
+
+### 配置文件
+
+```
+nginx/
+├── nginx.conf          # Nginx 主配置文件
+└── devdock.conf        # 服务代理配置（自动生成）
+```
+
+### 自动管理
+
+- 添加/删除服务时，DevDock 会自动更新 `devdock.conf` 并尝试 reload Nginx
+- 如果 reload 失败，Web 界面会显示错误提示
+- 可通过 API 手动控制 Nginx：
+  - `GET /api/nginx/status` - 查看状态
+  - `POST /api/nginx/start` - 启动
+  - `POST /api/nginx/stop` - 停止
+  - `POST /api/nginx/reload` - 重载配置
+
+### 手动启动 Nginx
+
+```bash
+cd nginx
+nginx -c ./nginx.conf -p .
 ```
 
 ## 文档
