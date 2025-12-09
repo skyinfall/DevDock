@@ -1,0 +1,44 @@
+# DevDock 平台配置文件
+
+# 服务器配置
+server:
+  # 统一入口端口
+  port: 8080
+  # 监听地址（0.0.0.0 允许局域网访问）
+  host: "0.0.0.0"
+
+# 端口分配规则
+ports:
+  # 前端服务端口范围
+  frontend:
+    start: 3001
+    end: 3100
+  # 后端服务端口范围
+  backend:
+    start: 5001
+    end: 5100
+
+# 代理配置
+proxy:
+  # 代理类型: nginx / caddy
+  type: nginx
+  # 配置文件输出路径
+  config_path: ./nginx/devdock.conf
+
+# 日志配置
+logging:
+  # 日志级别: debug / info / warning / error
+  level: info
+  # 日志目录
+  path: ./logs
+
+# 服务健康检查
+health_check:
+  # 是否启用
+  enabled: true
+  # 检查间隔（秒）
+  interval: 30
+  # 超时时间（秒）
+  timeout: 5
+
+
