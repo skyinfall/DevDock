@@ -1,41 +1,9 @@
-# DevDock 服务配置文件
-# 
-# 服务配置说明：
-# - name: 服务唯一标识（必填，用于路由路径）
-# - description: 服务描述（可选）
-# - path: 服务项目根目录（必填）
-# - enabled: 是否启用（默认 true）
-# - frontend: 前端配置
-#   - command: 启动命令（默认 npm run dev）
-#   - port: 分配的端口（由系统自动分配，无需手动填写）
-#   - env: 环境变量
-# - backend: 后端配置
-#   - command: 启动命令
-#   - path: 后端目录（相对于服务根目录，默认 ./backend）
-#   - port: 分配的端口（由系统自动分配，无需手动填写）
-#   - env: 环境变量
-
-services: []
-
-# 示例配置：
-# services:
-#   - name: demo-app
-#     description: 示例应用
-#     path: /home/user/projects/demo-app
-#     enabled: true
-#     frontend:
-#       command: npm run dev
-#     backend:
-#       command: python -m uvicorn main:app --reload
-#       path: ./backend
-# 
-#   - name: blog-system
-#     description: 博客系统
-#     path: /home/user/projects/blog
-#     frontend:
-#       command: npm run dev
-#     backend:
-#       command: python main.py
-#       path: ./api
-
-
+services:
+- description: ''
+  enabled: true
+  frontend:
+    command: npm run dev
+    env: {}
+    port: 3001
+  name: smart-calendar
+  path: /Volumes/datas/research/smart-calendar

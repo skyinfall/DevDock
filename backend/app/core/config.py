@@ -41,7 +41,7 @@ class HealthCheckConfig(BaseModel):
 
 class ServerConfig(BaseModel):
     """服务器配置"""
-    port: int = 8080
+    port: int = 18080  # Nginx 统一入口端口
     host: str = "0.0.0.0"
 
 

@@ -48,8 +48,8 @@ npm install
 # 访问管理界面（开发模式直连前端）
 open http://localhost:3000
 
-# 或通过 Nginx 统一入口访问（需配置 Nginx）
-open http://localhost:8080
+# 或通过 Nginx 统一入口访问
+open http://localhost:18080
 ```
 
 ## 项目结构
@@ -108,11 +108,13 @@ services:
 
 | 服务 | 端口 | 说明 |
 |------|------|------|
-| Nginx 统一入口 | 8080 | 生产环境统一访问点 |
+| Nginx 统一入口 | 18080 (可配置) | 生产环境统一访问点 |
 | DevDock 前端 | 3000 | 管理界面（开发模式） |
 | DevDock API | 8081 | 后端 API 服务 |
 | 子服务前端 | 3001-3100 | 自动分配 |
 | 子服务后端 | 5001-5100 | 自动分配 |
+
+> 💡 Nginx 端口可在 `config/devdock.yaml` 中修改 `server.port` 配置项
 
 ## 访问方式
 
@@ -124,10 +126,10 @@ API 文档：    http://server:8081/docs
 
 **生产模式（通过 Nginx）：**
 ```
-统一入口：    http://server:8080/
-服务 A：      http://server:8080/svc-a/
-服务 A API：  http://server:8080/svc-a/api/
-服务 B：      http://server:8080/svc-b/
+统一入口：    http://server:18080/
+服务 A：      http://server:18080/svc-a/
+服务 A API：  http://server:18080/svc-a/api/
+服务 B：      http://server:18080/svc-b/
 ```
 
 ## Nginx 配置说明

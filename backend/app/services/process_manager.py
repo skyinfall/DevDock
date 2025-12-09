@@ -60,14 +60,22 @@ class ProcessManager:
             return ""
         
         base_command = service.frontend.command or "npm run dev"
+        base_path = f"/{service.name}/"  # 子路径，如 /smart-calendar/
         
-        # 根据命令类型添加端口参数
+        # 根据命令类型添加端口和 base 参数
         if 'vite' in base_command.lower() or 'npm run dev' in base_command:
-            # Vite 项目
+            # Vite 项目：添加 --port 和 --base 参数
+            args = []
             if '--port' not in base_command:
-                return f"{base_command} -- --port {port}"
+                args.append(f"--port {port}")
+            if '--base' not in base_command:
+                args.append(f"--base {base_path}")
+            
+            if args:
+                return f"{base_command} -- {' '.join(args)}"
         elif 'next' in base_command.lower():
-            # Next.js 项目
+            # Next.js 项目：通过环境变量设置 basePath
+            # 注意：Next.js 的 basePath 需要在 next.config.js 中配置
             if '-p' not in base_command and '--port' not in base_command:
                 return f"{base_command} -p {port}"
         

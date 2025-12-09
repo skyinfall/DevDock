@@ -59,13 +59,14 @@ class ProxyGenerator:
     def _generate_full_config(self, services: List[Service], port: int) -> str:
         """生成完整的 devdock.conf 配置"""
         services_config = self._generate_services_config(services)
+        api_port = port + 1  # 后端 API 端口 = 统一入口端口 + 1
         
         return f"""# DevDock 服务配置文件
 # 此文件由 DevDock 自动生成，请勿手动修改
 # 生成时间: {self._get_timestamp()}
 
 upstream devdock_api {{
-    server 127.0.0.1:8081;
+    server 127.0.0.1:{api_port};
 }}
 
 upstream devdock_frontend {{
@@ -149,10 +150,12 @@ server {{
         
         # 前端配置
         if service.frontend and service.frontend.port:
+            # 注意：proxy_pass 不带尾部斜杠，保留完整请求路径
+            # 这样 /smart-calendar/foo 会代理到 http://127.0.0.1:3001/smart-calendar/foo
             lines.append(f"""
     # 服务: {service.name} - {service.description or '无描述'}
     location {route_path}/ {{
-        proxy_pass http://127.0.0.1:{service.frontend.port}/;
+        proxy_pass http://127.0.0.1:{service.frontend.port};
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";

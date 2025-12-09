@@ -5,12 +5,14 @@ Nginx 管理服务
 - Nginx 进程管理（启动/停止/重载）
 - 配置文件验证
 - 状态检查
+- mime.types 自动检测
 """
 import os
+import re
 import subprocess
 import shutil
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Optional, Tuple, List
 from loguru import logger
 
 from ..core.config import settings
@@ -19,11 +21,21 @@ from ..core.config import settings
 class NginxManager:
     """Nginx 管理器"""
     
+    # 常见的 mime.types 位置
+    MIME_TYPES_CANDIDATES: List[str] = [
+        "/etc/nginx/mime.types",
+        "/opt/homebrew/etc/nginx/mime.types",
+        "/usr/local/etc/nginx/mime.types",
+        "/usr/share/nginx/mime.types",
+    ]
+    
     def __init__(self):
+        self._project_dir = settings.BASE_DIR  # 项目根目录（作为 nginx -p 参数）
         self._nginx_dir = settings.BASE_DIR / "nginx"
         self._config_file = self._nginx_dir / "nginx.conf"
         self._pid_file = settings.BASE_DIR / "data" / "nginx.pid"
         self._logs_dir = settings.BASE_DIR / "logs"
+        self._mime_types_path: Optional[str] = None
     
     def _ensure_dirs(self):
         """确保必要的目录存在"""
@@ -33,6 +45,47 @@ class NginxManager:
     def _get_nginx_path(self) -> Optional[str]:
         """获取 nginx 可执行文件路径"""
         return shutil.which("nginx")
+    
+    def _detect_mime_types(self) -> Optional[str]:
+        """自动检测 mime.types 文件位置"""
+        if self._mime_types_path:
+            return self._mime_types_path
+        
+        for candidate in self.MIME_TYPES_CANDIDATES:
+            if Path(candidate).exists():
+                self._mime_types_path = candidate
+                logger.info(f"检测到 mime.types: {candidate}")
+                return candidate
+        
+        logger.warning("未找到 mime.types 文件")
+        return None
+    
+    def _update_mime_types_in_config(self) -> bool:
+        """更新配置文件中的 mime.types 路径"""
+        mime_path = self._detect_mime_types()
+        if not mime_path:
+            return False
+        
+        if not self._config_file.exists():
+            return False
+        
+        try:
+            content = self._config_file.read_text(encoding='utf-8')
+            # 替换 mime.types 路径
+            new_content = re.sub(
+                r'include\s+[^;]+mime\.types;',
+                f'include {mime_path};',
+                content
+            )
+            
+            if new_content != content:
+                self._config_file.write_text(new_content, encoding='utf-8')
+                logger.info(f"已更新 nginx.conf 中的 mime.types 路径为: {mime_path}")
+            
+            return True
+        except Exception as e:
+            logger.error(f"更新 mime.types 路径失败: {e}")
+            return False
     
     def is_available(self) -> bool:
         """检查 nginx 是否可用"""
@@ -73,9 +126,9 @@ class NginxManager:
             return False, f"配置文件不存在: {self._config_file}"
         
         try:
-            # 使用 -t 测试配置，-c 指定配置文件，-p 指定工作目录
+            # 使用 -t 测试配置，-c 指定配置文件，-p 指定工作目录（项目根目录）
             result = subprocess.run(
-                [nginx_path, "-t", "-c", str(self._config_file), "-p", str(self._nginx_dir)],
+                [nginx_path, "-t", "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10
@@ -106,15 +159,18 @@ class NginxManager:
         
         self._ensure_dirs()
         
+        # 自动更新 mime.types 路径
+        self._update_mime_types_in_config()
+        
         # 先测试配置
         valid, msg = self.test_config()
         if not valid:
             return False, f"配置验证失败: {msg}"
         
         try:
-            # 启动 nginx，使用项目内的配置
+            # 启动 nginx，使用项目内的配置，-p 指向项目根目录
             result = subprocess.run(
-                [nginx_path, "-c", str(self._config_file), "-p", str(self._nginx_dir)],
+                [nginx_path, "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10
@@ -147,7 +203,7 @@ class NginxManager:
         
         try:
             result = subprocess.run(
-                [nginx_path, "-s", "stop", "-c", str(self._config_file), "-p", str(self._nginx_dir)],
+                [nginx_path, "-s", "stop", "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10
@@ -186,7 +242,7 @@ class NginxManager:
         
         try:
             result = subprocess.run(
-                [nginx_path, "-s", "reload", "-c", str(self._config_file), "-p", str(self._nginx_dir)],
+                [nginx_path, "-s", "reload", "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10
@@ -212,7 +268,9 @@ class NginxManager:
             "running": self.is_running(),
             "pid": self.get_pid(),
             "config_file": str(self._config_file),
+            "nginx_dir": str(self._nginx_dir),
             "nginx_path": self._get_nginx_path(),
+            "mime_types_path": self._detect_mime_types(),
         }
 
 

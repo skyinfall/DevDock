@@ -7,6 +7,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 NGINX_DIR="$PROJECT_DIR/nginx"
 
+# 从配置文件读取 Nginx 端口（默认 18080）
+NGINX_PORT=$(grep -E "^\s*port:" "$PROJECT_DIR/config/devdock.yaml" | head -1 | awk '{print $2}')
+NGINX_PORT=${NGINX_PORT:-18080}
+
 echo "🚀 启动 DevDock..."
 
 # 检查 Python 环境
@@ -21,11 +25,32 @@ if ! command -v npm &> /dev/null; then
     exit 1
 fi
 
-# 检查 nginx 环境
+# 检查 nginx 环境并检测 mime.types 位置
 NGINX_AVAILABLE=false
+MIME_TYPES_PATH=""
 if command -v nginx &> /dev/null; then
     NGINX_AVAILABLE=true
     echo "✓ 检测到 nginx"
+    
+    # 自动检测 mime.types 位置
+    MIME_CANDIDATES=(
+        "/etc/nginx/mime.types"
+        "/opt/homebrew/etc/nginx/mime.types"
+        "/usr/local/etc/nginx/mime.types"
+        "/usr/share/nginx/mime.types"
+    )
+    
+    for candidate in "${MIME_CANDIDATES[@]}"; do
+        if [ -f "$candidate" ]; then
+            MIME_TYPES_PATH="$candidate"
+            echo "   mime.types: $MIME_TYPES_PATH"
+            break
+        fi
+    done
+    
+    if [ -z "$MIME_TYPES_PATH" ]; then
+        echo "⚠️  未找到 mime.types 文件，Nginx 可能无法正常工作"
+    fi
 else
     echo "⚠️  未检测到 nginx，将跳过 nginx 启动（可通过端口 3000 直接访问前端）"
 fi
@@ -33,6 +58,16 @@ fi
 # 创建必要的目录
 mkdir -p "$PROJECT_DIR/logs"
 mkdir -p "$PROJECT_DIR/data"
+
+# 如果检测到 nginx，更新 nginx.conf 中的 mime.types 路径
+if [ "$NGINX_AVAILABLE" = true ] && [ -n "$MIME_TYPES_PATH" ]; then
+    # 使用 sed 更新 mime.types 路径（兼容 macOS 和 Linux）
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+        sed -i '' "s|include .*/mime.types;|include $MIME_TYPES_PATH;|g" "$NGINX_DIR/nginx.conf"
+    else
+        sed -i "s|include .*/mime.types;|include $MIME_TYPES_PATH;|g" "$NGINX_DIR/nginx.conf"
+    fi
+fi
 
 # 安装后端依赖
 echo "📦 安装后端依赖..."
@@ -85,16 +120,20 @@ sleep 2
 # 启动 Nginx（如果可用）
 if [ "$NGINX_AVAILABLE" = true ]; then
     echo "🌐 启动 Nginx..."
-    cd "$NGINX_DIR"
     
-    # 测试配置
-    if nginx -t -c "$NGINX_DIR/nginx.conf" -p "$NGINX_DIR" 2>/dev/null; then
-        # 启动 nginx
-        nginx -c "$NGINX_DIR/nginx.conf" -p "$NGINX_DIR" 2>/dev/null && \
-            echo "   Nginx 已启动 (统一入口 :8080)" || \
-            echo "⚠️  Nginx 启动失败，请检查端口 8080 是否被占用"
+    # 使用绝对路径
+    NGINX_CONF_PATH="$NGINX_DIR/nginx.conf"
+    
+    # 测试配置（使用绝对路径）
+    echo "   测试配置: $NGINX_CONF_PATH"
+    if nginx -t -c "$NGINX_CONF_PATH" -p "$NGINX_DIR/../" 2>&1; then
+        # 启动 nginx（使用绝对路径）
+        nginx -c "$NGINX_CONF_PATH" -p "$NGINX_DIR/../" 2>&1 && \
+            echo "   Nginx 已启动 (统一入口 :$NGINX_PORT)" || \
+            echo "⚠️  Nginx 启动失败，请检查端口 $NGINX_PORT 是否被占用"
     else
         echo "⚠️  Nginx 配置验证失败，跳过启动"
+        echo "   请手动检查: nginx -t -c $NGINX_CONF_PATH -p $NGINX_DIR/../"
     fi
 fi
 
@@ -103,7 +142,7 @@ echo "✅ DevDock 启动成功!"
 echo ""
 echo "📍 访问地址:"
 if [ "$NGINX_AVAILABLE" = true ]; then
-    echo "   统一入口: http://localhost:8080 (通过 Nginx)"
+    echo "   统一入口: http://localhost:$NGINX_PORT (通过 Nginx)"
 fi
 echo "   管理界面: http://localhost:3000 (直连前端)"
 echo "   API 文档: http://localhost:8081/docs"
