@@ -58,6 +58,12 @@ fi
 # 创建必要的目录
 mkdir -p "$PROJECT_DIR/logs"
 mkdir -p "$PROJECT_DIR/data"
+# Nginx 临时文件目录
+mkdir -p "$PROJECT_DIR/data/nginx_temp/client_body"
+mkdir -p "$PROJECT_DIR/data/nginx_temp/proxy"
+mkdir -p "$PROJECT_DIR/data/nginx_temp/fastcgi"
+mkdir -p "$PROJECT_DIR/data/nginx_temp/uwsgi"
+mkdir -p "$PROJECT_DIR/data/nginx_temp/scgi"
 
 # 如果检测到 nginx，更新 nginx.conf 中的 mime.types 路径
 if [ "$NGINX_AVAILABLE" = true ] && [ -n "$MIME_TYPES_PATH" ]; then
@@ -123,17 +129,18 @@ if [ "$NGINX_AVAILABLE" = true ]; then
     
     # 使用绝对路径
     NGINX_CONF_PATH="$NGINX_DIR/nginx.conf"
+    NGINX_ERROR_LOG="$PROJECT_DIR/logs/nginx_error.log"
     
-    # 测试配置（使用绝对路径）
+    # 测试配置（使用绝对路径，-e 指定初始错误日志）
     echo "   测试配置: $NGINX_CONF_PATH"
-    if nginx -t -c "$NGINX_CONF_PATH" -p "$NGINX_DIR/../" 2>&1; then
-        # 启动 nginx（使用绝对路径）
-        nginx -c "$NGINX_CONF_PATH" -p "$NGINX_DIR/../" 2>&1 && \
+    if nginx -t -e "$NGINX_ERROR_LOG" -c "$NGINX_CONF_PATH" -p "$PROJECT_DIR/" 2>&1; then
+        # 启动 nginx（使用绝对路径，-e 指定初始错误日志）
+        nginx -e "$NGINX_ERROR_LOG" -c "$NGINX_CONF_PATH" -p "$PROJECT_DIR/" 2>&1 && \
             echo "   Nginx 已启动 (统一入口 :$NGINX_PORT)" || \
             echo "⚠️  Nginx 启动失败，请检查端口 $NGINX_PORT 是否被占用"
     else
         echo "⚠️  Nginx 配置验证失败，跳过启动"
-        echo "   请手动检查: nginx -t -c $NGINX_CONF_PATH -p $NGINX_DIR/../"
+        echo "   请手动检查: nginx -t -e $NGINX_ERROR_LOG -c $NGINX_CONF_PATH -p $PROJECT_DIR/"
     fi
 fi
 

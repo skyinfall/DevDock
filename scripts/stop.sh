@@ -12,7 +12,7 @@ if [ -f "$PROJECT_DIR/data/nginx.pid" ]; then
     NGINX_PID=$(cat "$PROJECT_DIR/data/nginx.pid")
     if kill -0 "$NGINX_PID" 2>/dev/null; then
         echo "   停止 Nginx (PID: $NGINX_PID)..."
-        nginx -s stop -c "$NGINX_DIR/nginx.conf" -p "$NGINX_DIR" 2>/dev/null || kill "$NGINX_PID" 2>/dev/null || true
+        nginx -s stop -e "$PROJECT_DIR/logs/nginx_error.log" -c "$NGINX_DIR/nginx.conf" -p "$PROJECT_DIR/" 2>/dev/null || kill "$NGINX_PID" 2>/dev/null || true
     fi
     rm -f "$PROJECT_DIR/data/nginx.pid"
 fi

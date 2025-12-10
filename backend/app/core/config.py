@@ -2,9 +2,9 @@
 DevDock 配置管理模块
 """
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings
 
 
@@ -43,6 +43,8 @@ class ServerConfig(BaseModel):
     """服务器配置"""
     port: int = 18080  # Nginx 统一入口端口
     host: str = "0.0.0.0"
+    # 允许访问的主机名列表（用于 Vite 开发服务器安全检查）
+    allowed_hosts: List[str] = Field(default_factory=lambda: ["localhost", "127.0.0.1"])
 
 
 class DevDockConfig(BaseModel):

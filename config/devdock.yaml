@@ -6,6 +6,16 @@ server:
   port: 18080
   # 监听地址（0.0.0.0 允许局域网访问）
   host: "0.0.0.0"
+  # 允许访问的主机名列表（用于 Vite 等开发服务器的安全检查）
+  # 支持域名、IP，也支持通配符如 *.example.com
+  allowed_hosts:
+    - "localhost"
+    - "127.0.0.1"
+    - "10.18.101.14"
+    - "devdock.17dx.com"
+    # 添加你的内网域名或 IP，例如：
+    # - "192.168.1.100"
+    # - "dev.example.com"
 
 # 端口分配规则
 ports:

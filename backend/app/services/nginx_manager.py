@@ -33,6 +33,7 @@ class NginxManager:
         self._project_dir = settings.BASE_DIR  # 项目根目录（作为 nginx -p 参数）
         self._nginx_dir = settings.BASE_DIR / "nginx"
         self._config_file = self._nginx_dir / "nginx.conf"
+        self._error_log_file = settings.BASE_DIR / "logs" / "nginx_error.log"  # 初始错误日志
         self._pid_file = settings.BASE_DIR / "data" / "nginx.pid"
         self._logs_dir = settings.BASE_DIR / "logs"
         self._mime_types_path: Optional[str] = None
@@ -41,6 +42,11 @@ class NginxManager:
         """确保必要的目录存在"""
         self._logs_dir.mkdir(parents=True, exist_ok=True)
         (settings.BASE_DIR / "data").mkdir(parents=True, exist_ok=True)
+        
+        # Nginx 临时文件目录
+        nginx_temp_dir = settings.BASE_DIR / "data" / "nginx_temp"
+        for subdir in ["client_body", "proxy", "fastcgi", "uwsgi", "scgi"]:
+            (nginx_temp_dir / subdir).mkdir(parents=True, exist_ok=True)
     
     def _get_nginx_path(self) -> Optional[str]:
         """获取 nginx 可执行文件路径"""
@@ -126,9 +132,9 @@ class NginxManager:
             return False, f"配置文件不存在: {self._config_file}"
         
         try:
-            # 使用 -t 测试配置，-c 指定配置文件，-p 指定工作目录（项目根目录）
+            # 使用 -t 测试配置，-e 指定初始错误日志，-c 指定配置文件，-p 指定工作目录
             result = subprocess.run(
-                [nginx_path, "-t", "-c", str(self._config_file), "-p", str(self._project_dir)],
+                [nginx_path, "-t", "-e", str(self._error_log_file), "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10
@@ -168,9 +174,9 @@ class NginxManager:
             return False, f"配置验证失败: {msg}"
         
         try:
-            # 启动 nginx，使用项目内的配置，-p 指向项目根目录
+            # 启动 nginx，-e 指定初始错误日志，-c 指定配置，-p 指向项目根目录
             result = subprocess.run(
-                [nginx_path, "-c", str(self._config_file), "-p", str(self._project_dir)],
+                [nginx_path, "-e", str(self._error_log_file), "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10
@@ -203,7 +209,7 @@ class NginxManager:
         
         try:
             result = subprocess.run(
-                [nginx_path, "-s", "stop", "-c", str(self._config_file), "-p", str(self._project_dir)],
+                [nginx_path, "-s", "stop", "-e", str(self._error_log_file), "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10
@@ -242,7 +248,7 @@ class NginxManager:
         
         try:
             result = subprocess.run(
-                [nginx_path, "-s", "reload", "-c", str(self._config_file), "-p", str(self._project_dir)],
+                [nginx_path, "-s", "reload", "-e", str(self._error_log_file), "-c", str(self._config_file), "-p", str(self._project_dir)],
                 capture_output=True,
                 text=True,
                 timeout=10

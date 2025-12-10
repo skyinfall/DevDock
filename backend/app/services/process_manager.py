@@ -27,12 +27,20 @@ class ProcessManager:
     
     def _prepare_frontend_env(self, service: Service, port: int) -> Dict[str, str]:
         """准备前端服务的环境变量"""
+        from ..core.config import settings
+        
         env = os.environ.copy()
+        config = settings.load_config()
         
         # 设置端口环境变量（支持多种前端框架）
         env['PORT'] = str(port)
         env['VITE_PORT'] = str(port)
         env['DEV_SERVER_PORT'] = str(port)
+        
+        # 设置允许的主机名（用于 Vite 安全检查）
+        # 格式：逗号分隔的主机名列表
+        if config.server.allowed_hosts:
+            env['VITE_ALLOWED_HOSTS'] = ','.join(config.server.allowed_hosts)
         
         # 合并用户自定义环境变量
         if service.frontend and service.frontend.env:
