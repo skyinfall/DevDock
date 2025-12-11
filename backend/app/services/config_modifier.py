@@ -15,6 +15,14 @@ from loguru import logger
 class ConfigModifier:
     """配置修改器"""
     
+    # 需要注入到 vite.config 头部的代码（读取 VITE_ALLOWED_HOSTS 环境变量）
+    VITE_ALLOWED_HOSTS_MARKER = '// [DevDock] 从环境变量读取允许的主机名'
+    VITE_ALLOWED_HOSTS_INJECTION = '''// [DevDock] 从环境变量读取允许的主机名
+const __devdock_allowedHosts = process.env.VITE_ALLOWED_HOSTS
+  ? process.env.VITE_ALLOWED_HOSTS.split(',')
+  : undefined;
+'''
+    
     def modify_vite_config(self, project_path: str, port: int) -> bool:
         """修改 Vite 配置文件"""
         vite_configs = [
@@ -134,6 +142,87 @@ class ConfigModifier:
         
         return -1  # 未找到匹配的括号
     
+    def inject_vite_allowed_hosts(self, project_path: str) -> bool:
+        """
+        在 Vite 配置文件中注入 allowedHosts 配置
+        使其从环境变量 VITE_ALLOWED_HOSTS 读取允许的主机名列表
+        """
+        vite_configs = [
+            Path(project_path) / "vite.config.ts",
+            Path(project_path) / "vite.config.js",
+            Path(project_path) / "vite.config.mts",
+            Path(project_path) / "vite.config.mjs",
+        ]
+        
+        for config_path in vite_configs:
+            if config_path.exists():
+                return self._inject_allowed_hosts_to_vite(config_path)
+        
+        logger.info(f"未找到 Vite 配置文件，跳过 allowedHosts 注入")
+        return True
+    
+    def _inject_allowed_hosts_to_vite(self, config_path: Path) -> bool:
+        """在 Vite 配置文件中注入 allowedHosts"""
+        try:
+            content = config_path.read_text(encoding='utf-8')
+            modified = False
+            
+            # 检查是否已经注入过
+            if self.VITE_ALLOWED_HOSTS_MARKER in content:
+                logger.debug(f"{config_path} 已包含 allowedHosts 注入代码")
+            else:
+                # 在文件开头（import 语句之后）注入变量声明
+                # 查找最后一个 import 语句的位置
+                import_matches = list(re.finditer(r'^import\s+.*?[\'"][^\'"]+[\'"];?\s*$', content, re.MULTILINE))
+                if import_matches:
+                    # 在最后一个 import 后插入
+                    last_import_end = import_matches[-1].end()
+                    content = content[:last_import_end] + '\n\n' + self.VITE_ALLOWED_HOSTS_INJECTION + content[last_import_end:]
+                else:
+                    # 没有 import 语句，在文件开头插入
+                    content = self.VITE_ALLOWED_HOSTS_INJECTION + '\n' + content
+                modified = True
+                logger.info(f"已在 {config_path} 注入 allowedHosts 变量声明")
+            
+            # 检查 server 块中是否已有 allowedHosts 配置（注意：要检查配置项，不是变量名）
+            # 使用正则匹配 "allowedHosts:" 或 "allowedHosts :" 来避免匹配变量名
+            if not re.search(r'allowedHosts\s*:', content):
+                # 在 server 块中添加 allowedHosts
+                new_content = self._add_allowed_hosts_to_server_block(content)
+                if new_content != content:
+                    content = new_content
+                    modified = True
+                    logger.info(f"已在 {config_path} 的 server 块中添加 allowedHosts")
+            
+            if modified:
+                config_path.write_text(content, encoding='utf-8')
+            
+            return True
+            
+        except Exception as e:
+            logger.error(f"注入 allowedHosts 失败: {e}")
+            return False
+    
+    def _add_allowed_hosts_to_server_block(self, content: str) -> str:
+        """在 server 块中添加 allowedHosts 配置"""
+        # 找到 server: { 的位置
+        server_match = re.search(r'server\s*:\s*\{', content)
+        if not server_match:
+            # 没有 server 块，尝试添加
+            patterns = [
+                (r'(defineConfig\s*\(\s*{)', r'\1\n  server: { allowedHosts: __devdock_allowedHosts },'),
+                (r'(export\s+default\s+{)', r'\1\n  server: { allowedHosts: __devdock_allowedHosts },'),
+            ]
+            for pattern, replacement in patterns:
+                if re.search(pattern, content):
+                    return re.sub(pattern, replacement, content, count=1)
+            return content
+        
+        # 在 server 块的开头添加 allowedHosts
+        server_start = server_match.end()
+        # 在 { 后面插入 allowedHosts
+        return content[:server_start] + '\n    allowedHosts: __devdock_allowedHosts,' + content[server_start:]
+
     def modify_package_json_port(self, project_path: str, port: int) -> bool:
         """修改 package.json 中的 dev 脚本端口"""
         package_json_path = Path(project_path) / "package.json"

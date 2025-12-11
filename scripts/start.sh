@@ -114,7 +114,15 @@ sleep 2
 if [ "$1" != "--build" ]; then
     echo "🎨 启动前端开发服务..."
     cd "$PROJECT_DIR/frontend"
-    nohup npm run dev -- --port 3000 --host > "$PROJECT_DIR/logs/frontend.log" 2>&1 &
+    
+    # 从 devdock.yaml 读取 allowed_hosts 配置
+    ALLOWED_HOSTS=$(grep -A 100 "allowed_hosts:" "$PROJECT_DIR/config/devdock.yaml" | grep "^\s*-" | sed 's/.*- *"\{0,1\}\([^"]*\)"\{0,1\}/\1/' | tr '\n' ',' | sed 's/,$//')
+    if [ -n "$ALLOWED_HOSTS" ]; then
+        echo "   allowed_hosts: $ALLOWED_HOSTS"
+        export VITE_ALLOWED_HOSTS="$ALLOWED_HOSTS"
+    fi
+    
+    VITE_ALLOWED_HOSTS="$ALLOWED_HOSTS" nohup npm run dev -- --port 3000 --host > "$PROJECT_DIR/logs/frontend.log" 2>&1 &
     FRONTEND_PID=$!
     echo $FRONTEND_PID > "$PROJECT_DIR/data/frontend.pid"
     echo "   前端 PID: $FRONTEND_PID"

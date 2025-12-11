@@ -127,6 +127,12 @@ class ProcessManager:
                         return False
                     service.frontend.port = frontend_port
                 
+                # 检测是否是 Vite 项目，如果是则注入 allowedHosts 配置
+                from .config_modifier import config_modifier
+                framework = config_modifier.detect_frontend_framework(service.path)
+                if framework == 'vite':
+                    config_modifier.inject_vite_allowed_hosts(service.path)
+                
                 env = self._prepare_frontend_env(service, frontend_port)
                 command = self._build_frontend_command(service, frontend_port)
                 
